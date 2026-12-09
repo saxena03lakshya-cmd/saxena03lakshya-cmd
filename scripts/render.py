@@ -151,66 +151,186 @@ SKATER = (  # a little astronaut on a board, origin at the board's centre
 
 # ---------------------------------------------------------------- graphics
 
-def hero():
-    w, h = 1200, 380
-    track = []
-    for i in range(241):  # the Moon Base three-leaf track, laid flat on the ground
-        t = i / 240 * math.tau
-        r = 44 + 18 * math.cos(3 * t)
-        x, z = r * math.sin(t), r * math.cos(t)
-        track.append(f'{900 + x * 2.1:.1f},{318 + z * 0.42:.1f}')
-    track_d = 'M' + ' L'.join(track) + 'Z'
-    lines = ['I build 3D games for the browser.', 'I build offline AI assistants.', 'I turn ideas into things you can use.']
-    rotor = ''.join(
-        f'<text class="line" x="70" y="250" font-size="26" fill="{TEXT}" {MONO} style="animation-delay:{i * 4}s">{esc(t)}</text>'
-        for i, t in enumerate(lines))
-    letters = ''.join(
-        f'<tspan class="ch" style="animation-delay:{0.25 + i * 0.05:.2f}s">{esc(c) if c != " " else "&#160;"}</tspan>'
-        for i, c in enumerate(NAME.upper()))
-    body = f'''
+# 5x7 pixel font for the title screen
+GLYPHS = {
+    'L': ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+    'A': ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
+    'K': ['10001', '10010', '10100', '11000', '10100', '10010', '10001'],
+    'S': ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+    'H': ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
+    'Y': ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
+    'X': ['10001', '10001', '01010', '00100', '01010', '10001', '10001'],
+    'E': ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+    'N': ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+}
+
+
+def hero(s=None, info=None):
+    """A game title screen: boot, the name drops in as pixel blocks, the skater grinds across it."""
+    s = s or {'total': 0, 'active': 0, 'longest': 0}
+    info = info or {'count': 0}
+    w, h = 1200, 440
+    px, cell = 11, 12
+    top, ground = 148, 338
+    word = NAME.upper()
+    # lay out the letters
+    letters, x = [], 0
+    for ch in word:
+        if ch == ' ':
+            x += cell * 3
+            continue
+        letters.append((ch, x))
+        x += cell * 6
+    width = x - cell
+    x0 = (w - width) / 2
+    letters = [(ch, x0 + lx) for ch, lx in letters]
+
+    # ---- the skater's run: roll in, ollie onto the name, grind it, kickflip off, roll out (one loop = P seconds)
+    P, START = 7.0, 2.6
+    lift = 15  # board height above whatever it rides on (the sprite is drawn scaled 1.5x)
+    gx0, gx1 = x0 - 4, x0 + width + 4
+    pts, marks = [], {}
+
+    def add(xx, yy):
+        pts.append((xx, yy))
+
+    add(-80, ground - lift)
+    for i in range(1, 11):  # roll in
+        add(-80 + (gx0 - 150 + 80) * i / 10, ground - lift)
+    marks['ollie'] = len(pts) - 1
+    for i in range(1, 21):  # ollie arc up onto the rail
+        t = i / 20
+        xx = gx0 - 150 + 150 * t
+        yy = (ground - lift) + ((top - lift) - (ground - lift)) * t - 70 * math.sin(math.pi * t) * (1 - t * 0.4)
+        add(xx, yy)
+    marks['grind0'] = len(pts) - 1
+    for i in range(1, 41):  # grind along the tops of the letters
+        add(gx0 + (gx1 - gx0) * i / 40, top - lift)
+    marks['grind1'] = len(pts) - 1
+    for i in range(1, 21):  # pop off with a kickflip and land
+        t = i / 20
+        xx = gx1 + 170 * t
+        yy = (top - lift) + ((ground - lift) - (top - lift)) * t * t - 60 * math.sin(math.pi * t)
+        add(xx, yy)
+    marks['land'] = len(pts) - 1
+    for i in range(1, 11):  # roll out
+        add(gx1 + 170 + (w + 80 - gx1 - 170) * i / 10, ground - lift)
+    seg = [0.0]
+    for i in range(1, len(pts)):
+        seg.append(seg[-1] + math.dist(pts[i - 1], pts[i]))
+    L = seg[-1]
+    frac = {k: seg[v] / L for k, v in marks.items()}
+    # time spent on each part of the run (fractions of P)
+    T = {'ollie': 0.16, 'grind0': 0.27, 'grind1': 0.66, 'land': 0.78}
+    key_times = '0;' + ';'.join(f"{T[k]:.3f}" for k in ['ollie', 'grind0', 'grind1', 'land']) + ';1'
+    key_points = '0;' + ';'.join(f"{frac[k]:.4f}" for k in ['ollie', 'grind0', 'grind1', 'land']) + ';1'
+    path_d = 'M' + ' L'.join(f'{a:.1f},{b:.1f}' for a, b in pts)
+
+    def when(xx):  # time in the loop (fraction) when the skater passes x during the grind
+        return T['grind0'] + (xx - gx0) / (gx1 - gx0) * (T['grind1'] - T['grind0'])
+
+    # ---- the letters: dropped in once, then each dips as the board grinds over it
+    blocks, style_extra = [], []
+    for i, (ch, lx) in enumerate(letters):
+        rects = []
+        for r, row in enumerate(GLYPHS[ch]):
+            for c, bit in enumerate(row):
+                if bit == '1':
+                    rects.append(f'<rect x="{lx + c * cell:.1f}" y="{top + r * cell}" width="{px}" height="{px}" rx="2"/>')
+        t = when(lx + cell * 2.5) * 100
+        a, b, c2 = max(0, t - 2.5), t, min(100, t + 4)
+        style_extra.append(f'@keyframes dip{i} {{ 0%, {a:.2f}% {{ transform: none }} {b:.2f}% {{ transform: translateY(7px) }} {c2:.2f}%, 100% {{ transform: none }} }}'
+                           f'.d{i} {{ animation: dip{i} {P}s linear {START}s infinite }}')
+        blocks.append(f'<g class="drop" style="animation-delay:{0.9 + i * 0.07:.2f}s"><g class="d{i}">{"".join(rects)}</g></g>')
+        # the shine on the top row of each letter (the "rail")
+    # ---- trick call-outs, timed to the run
+    def callout(text, color, t0, t1, xx, yy, size=22):
+        k0, k1 = t0 * 100, t1 * 100
+        name = f'co{abs(hash(text)) % 10000}'
+        style_extra.append(f'@keyframes {name} {{ 0%, {max(0, k0 - 0.1):.2f}% {{ opacity: 0; transform: translateY(6px) }} {k0 + 2:.2f}%, {k1 - 3:.2f}% {{ opacity: 1; transform: none }} {k1:.2f}%, 100% {{ opacity: 0; transform: translateY(-10px) }} }}'
+                           f'.{name} {{ opacity: 0; animation: {name} {P}s linear {START}s infinite }}')
+        return f'<text class="{name}" x="{xx:.0f}" y="{yy}" text-anchor="middle" font-size="{size}" font-weight="900" fill="{color}" letter-spacing="2" {FONT}>{esc(text)}</text>'
+
+    calls = (callout('OLLIE', CYAN, T['ollie'], T['grind0'] + 0.04, max(gx0 - 60, 90), top - 50)
+             + callout('50-50 GRIND', LIME, T['grind0'] + 0.03, T['grind1'], w / 2, top - 62)
+             + callout('KICKFLIP!', PINK, T['grind1'], T['land'] + 0.03, min(gx1 + 60, w - 110), top - 50)
+             + callout(f"+{s['total']:,} XP", GOLD, T['land'], 0.97, min(gx1 + 150, w - 90), ground - 64, 26))
+
+    # sparks while grinding, flip while airborne off the end
+    g0, g1, fl0, fl1 = T['grind0'], T['grind1'], T['grind1'] + 0.01, T['land'] - 0.01
+    style_extra.append(f'@keyframes spark {{ 0%, {g0 * 100:.2f}% {{ opacity: 0 }} {g0 * 100 + 1:.2f}%, {g1 * 100:.2f}% {{ opacity: 1 }} {g1 * 100 + 0.5:.2f}%, 100% {{ opacity: 0 }} }}'
+                       f'.sparks {{ opacity: 0; animation: spark {P}s linear {START}s infinite }}'
+                       f'.sp {{ animation: fly .28s linear infinite }} @keyframes fly {{ from {{ transform: none; opacity: 1 }} to {{ transform: translate(-26px, -12px); opacity: 0 }} }}')
+    sparks = '<g class="sparks">' + ''.join(
+        f'<circle class="sp" cx="{-14 + k * 3}" cy="10" r="{1.6 + (k % 2) * 0.6}" fill="{GOLD if k % 2 else "#fff"}" style="animation-delay:{k * 0.05:.2f}s"/>' for k in range(6)) + '</g>'
+    flip = (f'<animateTransform attributeName="transform" type="scale" dur="{P}s" begin="{START}s" repeatCount="indefinite" calcMode="linear" '
+            f'keyTimes="0;{fl0:.3f};{(fl0 + fl1) / 2:.3f};{fl1:.3f};1" values="1 1;1 1;1 -1;1 1;1 1"/>') if not STATIC else ''
+    rider_inner = f'<g transform="scale(1.5)"><g>{SKATER}{flip}</g></g>{sparks}'
+    if STATIC:
+        rider = f'<g transform="translate({x0 + width * 0.42:.1f},{top - lift})">{rider_inner}</g>'
+    else:
+        rider = (f'<g class="rider"><animateMotion dur="{P}s" begin="{START}s" repeatCount="indefinite" calcMode="linear" '
+                 f'keyTimes="{key_times}" keyPoints="{key_points}" path="{path_d}"/>{rider_inner}</g>')
+
+    # ---- HUD with live numbers
+    hud = (f'<g class="boot2" {MONO} font-size="14" font-weight="700">'
+           f'<text x="40" y="44" fill="{MUTED}">SCORE <tspan fill="{GOLD}">{s["total"]:06d}</tspan></text>'
+           f'<text x="210" y="44" fill="{MUTED}">STREAK <tspan fill="{CYAN}">{s["longest"]:02d}d</tspan></text>'
+           f'<text x="370" y="44" fill="{MUTED}">REPOS <tspan fill="{VIOLET}">{info["count"]:02d}</tspan></text>'
+           f'<text x="{w - 40}" y="44" text-anchor="end" fill="{MUTED}">PLAYER 1 · <tspan fill="{LIME}">LAKSHYA</tspan></text></g>')
+    levels = ['LEVEL 1 · 3D GAMES FOR THE BROWSER', 'LEVEL 2 · OFFLINE AI ASSISTANTS', 'LEVEL 3 · IDEAS INTO PRODUCTS']
+    rotor = ''.join(f'<text class="lvl" x="{w / 2}" y="{ground + 50}" text-anchor="middle" font-size="16" font-weight="700" letter-spacing="3" fill="{TEXT}" {MONO} style="animation-delay:{2.6 + i * 4}s">{esc(t)}</text>' for i, t in enumerate(levels))
+    grid = ''.join(f'<line x1="{w / 2 + (k - 10) * 30:.0f}" y1="{ground + 8}" x2="{w / 2 + (k - 10) * 150:.0f}" y2="{h}" stroke="{VIOLET}" stroke-opacity=".18"/>' for k in range(21))
+    grid += ''.join(f'<line x1="0" y1="{ground + 8 + d * d * 2.2:.0f}" x2="{w}" y2="{ground + 8 + d * d * 2.2:.0f}" stroke="{VIOLET}" stroke-opacity="{0.22 - d * 0.012:.2f}"/>' for d in range(1, 10))
+
+    body = f"""
 <defs>
-  <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{BG0}"/><stop offset="1" stop-color="{BG1}"/></linearGradient>
-  <linearGradient id="name" x1="0" x2="1"><stop offset="0" stop-color="{CYAN}"/><stop offset=".55" stop-color="{VIOLET}"/><stop offset="1" stop-color="{PINK}"/></linearGradient>
+  <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{BG0}"/><stop offset=".7" stop-color="{BG1}"/><stop offset="1" stop-color="#2a1660"/></linearGradient>
+  <linearGradient id="name" gradientUnits="userSpaceOnUse" x1="{x0}" y1="0" x2="{x0 + width}" y2="0"><stop offset="0" stop-color="{CYAN}"/><stop offset=".5" stop-color="{VIOLET}"/><stop offset="1" stop-color="{PINK}"/></linearGradient>
+  <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="4" height="2" fill="#000" fill-opacity=".22"/></pattern>
+  <radialGradient id="vig" cx=".5" cy=".5" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".65"/></radialGradient>
   <radialGradient id="planet" cx=".35" cy=".35"><stop offset="0" stop-color="#ffb26b"/><stop offset=".6" stop-color="#d9548f"/><stop offset="1" stop-color="#5a2a7a"/></radialGradient>
-  <radialGradient id="glow" cx=".5" cy=".5"><stop offset="0" stop-color="{VIOLET}" stop-opacity=".45"/><stop offset="1" stop-color="{VIOLET}" stop-opacity="0"/></radialGradient>
   <clipPath id="clip"><rect width="{w}" height="{h}" rx="22"/></clipPath>
 </defs>
 <g clip-path="url(#clip)">
   <rect width="{w}" height="{h}" fill="url(#sky)"/>
-  {stars_field(w, 260, 110, 7)}
-  <circle cx="1040" cy="92" r="140" fill="url(#glow)"/>
-  <g class="drift"><circle cx="1040" cy="92" r="46" fill="url(#planet)"/>
-    <ellipse cx="1040" cy="96" rx="78" ry="14" fill="none" stroke="#ffd7a8" stroke-opacity=".55" stroke-width="3" transform="rotate(-14 1040 96)"/></g>
-  <path d="M0 300 Q 300 262 600 276 T 1200 262 V {h} H 0Z" fill="#2a2348"/>
-  <path d="M0 322 Q 350 296 700 310 T 1200 300 V {h} H 0Z" fill="#1d1838"/>
-  <path d="{track_d}" fill="none" stroke="#2b3a66" stroke-width="10" stroke-linejoin="round"/>
-  <path d="{track_d}" fill="none" stroke="{CYAN}" stroke-width="2.5" stroke-dasharray="26 330" class="racer"/>
-  <path d="{track_d}" fill="none" stroke="{VIOLET}" stroke-width="2.5" stroke-dasharray="18 338" class="racer" style="animation-delay:-2.2s"/>
-  <ellipse cx="900" cy="318" rx="20" ry="9" fill="#3b3f66"/><path d="M882 318 A 18 15 0 0 1 918 318" fill="#4b5086" stroke="#8d93c9" stroke-width="1"/>
-  <text x="70" y="96" font-size="15" fill="{CYAN}" {MONO} class="fade">~/moonbase $ whoami</text>
-  <text x="66" y="178" font-size="74" font-weight="800" fill="url(#name)" letter-spacing="2" {FONT}>{letters}</text>
+  {stars_field(w, ground, 120, 13)}
+  <g class="drift"><circle cx="96" cy="262" r="26" fill="url(#planet)" opacity=".85"/><ellipse cx="96" cy="264" rx="44" ry="8" fill="none" stroke="#ffd7a8" stroke-opacity=".5" stroke-width="2" transform="rotate(-14 96 264)"/></g>
+  <rect x="0" y="{ground + 8}" width="{w}" height="{h - ground}" fill="#120b30"/>
+  {grid}
+  <line x1="0" y1="{ground + 8}" x2="{w}" y2="{ground + 8}" stroke="{CYAN}" stroke-opacity=".6" stroke-width="2"/>
+  <g class="boot" {MONO}>
+    <text x="{w / 2}" y="190" text-anchor="middle" font-size="16" fill="{LIME}">LAKSHYA_OS v2.0 · loading skater…</text>
+    <rect x="{w / 2 - 150}" y="208" width="300" height="10" rx="5" fill="#1f1a46"/>
+    <rect class="bar" x="{w / 2 - 150}" y="208" width="300" height="10" rx="5" fill="{LIME}"/>
+  </g>
+  {hud}
+  <g fill="url(#name)">{''.join(blocks)}</g>
+  <rect x="{x0 - 6:.0f}" y="{top - 3}" width="{width + 12:.0f}" height="3" rx="1.5" fill="#fff" fill-opacity=".55" class="boot2"/>
+  {calls}
+  {rider}
   {rotor}
-  <rect class="caret" x="70" y="262" width="12" height="3" fill="{LIME}"/>
-  <text x="70" y="300" font-size="15" fill="{MUTED}" {MONO} class="fade" style="animation-delay:1.2s">student developer · three.js · TypeScript · Python · AI</text>
+  <text class="start" x="{w / 2}" y="{h - 22}" text-anchor="middle" font-size="15" font-weight="800" letter-spacing="4" fill="{GOLD}" {FONT}>▶ PRESS START</text>
+  <rect width="{w}" height="{h}" fill="url(#scan)"/>
+  <rect width="{w}" height="{h}" fill="url(#vig)"/>
 </g>
-<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="22" fill="none" stroke="{VIOLET}" stroke-opacity=".35"/>'''
-    style = f'''
-.tw {{ animation: tw 3.4s ease-in-out infinite alternate; opacity: .35 }}
-@keyframes tw {{ to {{ opacity: 1 }} }}
-.drift {{ animation: drift 14s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: center }}
-@keyframes drift {{ to {{ transform: translate(-18px, 10px) }} }}
-.racer {{ animation: race 7s linear infinite }}
-@keyframes race {{ to {{ stroke-dashoffset: -356 }} }}
-.ch {{ opacity: 0; animation: up .55s cubic-bezier(.2,1.4,.4,1) forwards }}
-@keyframes up {{ from {{ opacity: 0 }} to {{ opacity: 1 }} }}
-.fade {{ opacity: 0; animation: up .8s ease forwards .1s }}
-.line {{ opacity: 0; animation: cycle 12s infinite }}
-@keyframes cycle {{ 0% {{ opacity: 0; transform: translateY(8px) }} 4%, 30% {{ opacity: 1; transform: none }} 34%, 100% {{ opacity: 0; transform: translateY(-8px) }} }}
-.caret {{ animation: blink 1s steps(1) infinite }}
-@keyframes blink {{ 50% {{ opacity: 0 }} }}'''
+<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="22" fill="none" stroke="{VIOLET}" stroke-opacity=".4"/>"""
+    style = f"""
+.tw {{ animation: tw 3.4s ease-in-out infinite alternate; opacity: .3 }} @keyframes tw {{ to {{ opacity: .95 }} }}
+.drift {{ animation: drift 16s ease-in-out infinite alternate }} @keyframes drift {{ to {{ transform: translate(-22px, 8px) }} }}
+.boot {{ animation: bootout .3s ease 1s forwards }} @keyframes bootout {{ to {{ opacity: 0 }} }}
+.bar {{ transform-box: fill-box; transform-origin: left; animation: load .9s cubic-bezier(.3,.8,.3,1) forwards; transform: scaleX(0) }}
+@keyframes load {{ to {{ transform: scaleX(1) }} }}
+.boot2 {{ opacity: 0; animation: in .4s ease 1.1s forwards }} @keyframes in {{ to {{ opacity: 1 }} }}
+.drop {{ opacity: 0; animation: drop .6s cubic-bezier(.3,1.6,.5,1) forwards }}
+@keyframes drop {{ from {{ opacity: 0; transform: translateY(-260px) }} 60% {{ opacity: 1 }} to {{ opacity: 1; transform: none }} }}
+.lvl {{ opacity: 0; animation: cycle 12s infinite }}
+@keyframes cycle {{ 0% {{ opacity: 0 }} 4%, 30% {{ opacity: 1 }} 34%, 100% {{ opacity: 0 }} }}
+.rider {{ opacity: 0; animation: in .01s linear {START}s forwards }}
+.start {{ opacity: 0; animation: blink 1.1s steps(1) 2.2s infinite }} @keyframes blink {{ 0% {{ opacity: 1 }} 50% {{ opacity: 0 }} }}
+{''.join(style_extra)}"""
     if STATIC:
-        body = body.replace('class="line" x="70" y="250"', 'class="line" style="opacity:1" x="70" y="250"', 1)
-        style += '.ch,.fade{opacity:1}.line{opacity:0}.line:first-of-type{opacity:1}'
+        style += '.drop,.boot2,.start{opacity:1}.boot{opacity:0}.lvl{opacity:0}.lvl:first-of-type{opacity:1}'
     return svg(w, h, body, style)
 
 
@@ -462,7 +582,7 @@ def main():
     days = contributions()
     s = summarise(days)
     info = repo_info()
-    write('hero.svg', hero())
+    write('hero.svg', hero(s, info))
     write('about.svg', about())
     write('skate-graph.svg', skate_graph(days, s))
     write('stats.svg', stats(s, info))
