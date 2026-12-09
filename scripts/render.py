@@ -334,6 +334,52 @@ def hero(s=None, info=None):
     return svg(w, h, body, style)
 
 
+def typing():
+    """Name typed out under the room scene, then cycling lines, like a terminal."""
+    w, h, size = 1200, 120, 40
+    cw = size * 0.6  # monospace advance
+    lines = ["Hi, I'm Lakshya Saxena.", 'I build 3D games for the browser.', 'I build AI that runs offline.', 'I turn ideas into things people use.']
+    TYPE, HOLD, DEL, GAP = 0.075, 2.2, 0.03, 0.35
+    spans, total, carets = [], 0.0, []
+    sched = []
+    for ln in lines:
+        start = total
+        total += len(ln) * TYPE + HOLD + len(ln) * DEL + GAP
+        sched.append((ln, start))
+    rules = []
+    for li, (ln, start) in enumerate(sched):
+        x0 = (w - len(ln) * cw) / 2
+        chars = []
+        n = len(ln)
+        for i, ch in enumerate(ln):
+            on = start + (i + 1) * TYPE
+            off = start + n * TYPE + HOLD + (n - i) * DEL
+            k0, k1 = on / total * 100, off / total * 100
+            rules.append(f'.c{li}_{i}{{animation:a{li}_{i} {total:.2f}s steps(1) infinite}}'
+                         f'@keyframes a{li}_{i}{{0%{{opacity:0}}{k0:.3f}%{{opacity:1}}{k1:.3f}%{{opacity:0}}}}')
+            chars.append(f'<tspan class="c{li}_{i}" x="{x0 + i * cw:.1f}">{esc(ch) if ch != " " else "&#160;"}</tspan>')
+        spans.append(f'<text y="72" font-size="{size}" font-weight="700" fill="url(#tg)" {MONO}>{"".join(chars)}</text>')
+        # caret positions for this line
+        for i in range(n + 1):
+            carets.append((start + i * TYPE, x0 + i * cw))
+        for i in range(n, -1, -1):
+            carets.append((start + n * TYPE + HOLD + (n - i) * DEL, x0 + i * cw))
+    carets.sort()
+    kt = ';'.join(f'{t / total:.4f}' for t, _ in carets)
+    vals = ';'.join(f'{x + 2:.1f}' for _, x in carets)
+    if not kt.startswith('0.0000'):
+        kt = '0;' + kt
+        vals = f'{carets[0][1] + 2:.1f};' + vals
+    caret = (f'<rect class="cur" x="{carets[0][1]:.1f}" y="40" width="{cw * 0.55:.1f}" height="42" fill="{LIME}">'
+             + ('' if STATIC else f'<animate attributeName="x" dur="{total:.2f}s" repeatCount="indefinite" calcMode="discrete" keyTimes="{kt}" values="{vals}"/>') + '</rect>')
+    body = (f'<defs><linearGradient id="tg" x1="0" x2="1"><stop offset="0" stop-color="{CYAN}"/><stop offset=".5" stop-color="{VIOLET}"/><stop offset="1" stop-color="{PINK}"/></linearGradient></defs>'
+            + ''.join(spans) + caret)
+    style = ''.join(rules) + '.cur{animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}'
+    if STATIC:
+        style = '[class^=c0_]{opacity:1}' + '[class^=c1_],[class^=c2_],[class^=c3_]{opacity:0}'
+    return svg(w, h, body, style)
+
+
 def about():
     w, h = 1200, 300
     rows = [
@@ -584,6 +630,7 @@ def main():
     info = repo_info()
     write('hero.svg', hero(s, info))
     write('about.svg', about())
+    write('typing.svg', typing())
     write('skate-graph.svg', skate_graph(days, s))
     write('stats.svg', stats(s, info))
     write('card-skateboard-arena.svg', skate_card())

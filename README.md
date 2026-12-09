@@ -1,7 +1,10 @@
 <!-- Every image below is drawn by scripts/render.py from my real GitHub data and redrawn daily by .github/workflows/refresh.yml -->
 
 <p align="center">
-  <img src="./assets/hero.svg" width="100%" alt="Lakshya Saxena: I build 3D games for the browser, offline AI assistants and things you can use." />
+  <img src="./assets/room.gif" width="100%" alt="Pixel-art animation: Lakshya coding in a room on a moon base, Earth and a skate park outside the window" />
+</p>
+<p align="center">
+  <img src="./assets/typing.svg" width="100%" alt="Hi, I'm Lakshya Saxena. I build 3D games for the browser, AI that runs offline, and things people use." />
 </p>
 
 <p align="center">
@@ -30,6 +33,12 @@
   <img src="https://skillicons.dev/icons?i=js,ts,python,java,swift,html,css&perline=7" height="48" alt="JavaScript, TypeScript, Python, Java, Swift, HTML, CSS" /><br/><br/>
   <img src="https://skillicons.dev/icons?i=threejs,react,nextjs,nodejs,vite,tailwind,mysql&perline=7" height="48" alt="three.js, React, Next.js, Node.js, Vite, Tailwind, MySQL" /><br/><br/>
   <img src="https://skillicons.dev/icons?i=git,github,githubactions,vercel,vscode,figma,apple&perline=7" height="48" alt="Git, GitHub, GitHub Actions, Vercel, VS Code, Figma, macOS" />
+</p>
+
+<h3 align="center">🎮 player one</h3>
+
+<p align="center">
+  <img src="./assets/hero.svg" width="100%" alt="Game title screen: an astronaut skater grinds across LAKSHYA SAXENA, with live GitHub stats as the score" />
 </p>
 
 <h3 align="center">📈 activity</h3>
