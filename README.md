@@ -1,7 +1,7 @@
 <!-- Every image below is drawn by scripts/render.py from my real GitHub data and redrawn daily by .github/workflows/refresh.yml -->
 
 <p align="center">
-  <img src="./assets/kaiju.gif" width="100%" alt="Pixel-art intro: a crystal kaiju fires a laser that burns LAKSHYA SAXENA onto the screen as code, which then decrypts" />
+  <img src="./assets/kaiju.webp" width="100%" alt="Animated intro: a crystal kaiju fires a laser that burns LAKSHYA SAXENA onto the screen as code, which then decrypts" />
 </p>
 
 <p align="center">
