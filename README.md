@@ -1,6 +1,10 @@
 <!-- Every image below is drawn by scripts/render.py from my real GitHub data and redrawn daily by .github/workflows/refresh.yml -->
 
 <p align="center">
+  <img src="./assets/kaiju.gif" width="100%" alt="Pixel-art intro: a crystal kaiju fires a laser that burns LAKSHYA SAXENA onto the screen as code, which then decrypts" />
+</p>
+
+<p align="center">
   <img src="./assets/room.gif" width="100%" alt="Pixel-art animation: Lakshya coding in a room on a moon base, Earth and a skate park outside the window" />
 </p>
 <p align="center">
